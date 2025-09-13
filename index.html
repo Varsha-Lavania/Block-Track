@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BlockTrack — crowdsourced abuse database</title>
+  <meta name="description" content="Search and report abusive accounts, scam pages, and harassing phone numbers. Built with Firebase Realtime Database." />
+  <style>
+    :root{--accent:#2563eb;--bg:#f5f7fb;--card:#ffffff;--muted:#111827;--header:#1e3a8a}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Arial,sans-serif;margin:0;background:var(--bg);color:#0f172a}
+    header{background:linear-gradient(90deg,var(--header),var(--accent));color:white;padding:20px}
+    .container{max-width:1100px;margin:20px auto;padding:0 16px}
+    h1{margin:0;font-size:22px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:20px}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(10,20,40,0.06)}
+    .search-row{display:flex;gap:8px}
+    input,textarea,select,button{font-family:inherit}
+    input[type=text],input[type=email],input[type=password],textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid #2563eb}
+    button{background:var(--accent);color:white;padding:10px 14px;border-radius:8px;border:none;cursor:pointer;transition:background .2s}
+    button:hover{background:#1e40af}
+    .muted{color:var(--muted);font-size:14px;font-weight:500}
+    .flag-list{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+    .flag-item{padding:12px;border-radius:8px;border:1px solid #2563eb;background:#f0f4ff}
+    .meta{font-size:13px;color:var(--muted)}
+    .votes{display:flex;gap:8px;align-items:center}
+    .small-btn{background:transparent;color:var(--accent);padding:6px;border-radius:6px;border:1px solid #2563eb;cursor:pointer}
+    footer{max-width:1100px;margin:20px auto;text-align:center;color:var(--muted);font-size:14px;font-weight:600}
+    .top-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .profile{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-top:12px;position:relative}
+    .profile .person{font-weight:600;font-size:14px;cursor:pointer}
+    .dropdown{display:none;position:absolute;right:0;top:30px;background:white;color:#000;border:1px solid #ddd;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,0.1);min-width:160px;z-index:1000}
+    .dropdown a{display:block;padding:10px;text-decoration:none;color:#111827;font-size:14px;font-weight:500}
+    .dropdown a:hover{background:#e0e7ff}
+    @media (max-width:900px){.grid{grid-template-columns:1fr} .container{padding:12px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="profile">
+        <div class="person" onclick="toggleDropdown()">Varsha ▾</div>
+        <div id="profileDropdown" class="dropdown">
+          <a href="#" onclick="openProfileForm()">Edit Profile</a>
+          <a href="#" onclick="logoutUser()">Logout</a>
+        </div>
+      </div>
+      <h1 style="margin-top:16px">BlockTrack — Crowdsourced Abuse Database</h1>
+      <div class="muted">Search profiles, emails, phone numbers. Report abusive accounts, scam pages or harassing numbers. Community voting + moderation.</div>
+      <div class="top-actions">
+        <button onclick="document.getElementById('repValue').scrollIntoView({behavior:'smooth'});">➕ Submit Entry</button>
+        <button onclick="document.getElementById('adminEmail').scrollIntoView({behavior:'smooth'});">🛡️ Moderation</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <!-- LEFT: main app -->
+      <section>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div>
+              <strong>Quick Check</strong>
+              <div class="muted">Paste a username, email, or phone number to see if it's flagged.</div>
+            </div>
+            <div class="muted">Public results show only approved entries.</div>
+          </div>
+
+          <div class="search-row">
+            <input id="q" type="text" placeholder="@username, email@example.com or +911234567890" />
+            <button id="btnSearch">Check</button>
+          </div>
+
+          <div id="searchResult" style="margin-top:14px"></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <strong>Recent reports</strong>
+          <div class="muted">Latest approved or moderated items</div>
+
+          <div id="flagList" class="flag-list"></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <strong>Report an account / page / number</strong>
+          <div class="muted">All reports enter moderation queue. Provide evidence (links, screenshots) when possible.</div>
+          <div style="margin-top:10px;display:grid;gap:8px">
+            <select id="repType">
+              <option value="account">Account / Profile</option>
+              <option value="email">Email</option>
+              <option value="phone">Phone number</option>
+              <option value="page">Scam page / Website</option>
+            </select>
+            <input id="repValue" type="text" placeholder="@username or email or +phone or example.com" />
+            <input id="repReporter" type="text" placeholder="Your name (optional)" />
+            <textarea id="repReason" rows="3" placeholder="Reason / evidence / links (required)"></textarea>
+            <button id="btnReport">Submit report</button>
+            <div id="reportMsg" class="muted"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: admin & info panel -->
+      <aside>
+        <div class="card">
+          <strong>Community Actions</strong>
+          <div class="muted">Vote to confirm or dismiss a report. Voting helps moderators prioritize.</div>
+          <div style="margin-top:10px">
+            <button id="btnRefresh" class="small-btn">Refresh list</button>
+            <button id="btnMyVotes" class="small-btn">My votes</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <strong>Moderator Panel</strong>
+          <div class="muted">Sign in with a moderator account to review pending reports.</div>
+          <div style="margin-top:10px;display:grid;gap:8px">
+            <input id="adminEmail" type="email" placeholder="moderator@example.com" />
+            <input id="adminPass" type="password" placeholder="Password" />
+            <button id="btnAdminLogin">Sign in</button>
+            <div id="adminMsg" class="muted"></div>
+            <div id="modQueue" style="margin-top:10px"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <strong>How it works</strong>
+          <ol class="muted" style="padding-left:16px">
+            <li>Users report entries — they go to <em>pending</em>.</li>
+            <li>Community votes help prioritize.</li>
+            <li>Moderators approve or reject after review.</li>
+            <li>Approved entries are visible in public searches and listings.</li>
+          </ol>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Profile Edit Modal -->
+  <div id="profileModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:2000;justify-content:center;align-items:center">
+    <div style="background:white;padding:20px;border-radius:12px;max-width:400px;width:100%">
+      <h3>Edit Profile</h3>
+      <input id="profileName" type="text" placeholder="Your name" style="margin-top:10px" />
+      <input id="profileEmail" type="email" placeholder="Your email" style="margin-top:10px" />
+      <input id="profilePass" type="password" placeholder="New password (optional)" style="margin-top:10px" />
+      <div style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end">
+        <button onclick="saveProfile()">Save</button>
+        <button style="background:#aaa" onclick="closeProfileForm()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Made by <strong>PicxelNova</strong>
+  </footer>
+
+  <!-- Firebase (compat) SDKs - replace versions/config with your project values -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+
+  <script>
+    // ======== REPLACE WITH YOUR FIREBASE CONFIG ========
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+      projectId: "YOUR_PROJECT",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "...",
+      appId: "..."
+    };
+    // ==================================================
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const auth = firebase.auth();
+
+    function toggleDropdown(){
+      const dd=document.getElementById('profileDropdown');
+      dd.style.display=dd.style.display==='block'?'none':'block';
+    }
+    function openProfileForm(){
+      document.getElementById('profileModal').style.display='flex';
+      document.getElementById('profileDropdown').style.display='none';
+    }
+    function closeProfileForm(){
+      document.getElementById('profileModal').style.display='none';
+    }
+    function saveProfile(){
+      const name=document.getElementById('profileName').value;
+      const email=document.getElementById('profileEmail').value;
+      const pass=document.getElementById('profilePass').value;
+      const user=auth.currentUser;
+      if(user){
+        if(name){document.querySelector('.person').innerText=name+' ▾';}
+        if(email){user.updateEmail(email).catch(e=>alert(e.message));}
+        if(pass){user.updatePassword(pass).catch(e=>alert(e.message));}
+        closeProfileForm();
+      }else{
+        alert('No user logged in');
+      }
+    }
+    function logoutUser(){
+      auth.signOut().then(()=>{alert('Logged out');location.reload();});
+    }
+  </script>
+</body>
+</html>
